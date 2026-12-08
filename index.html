@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QU-R | 스마트 동적 QR 코드 생성기</title>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QRCode Matrix Generator Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#F5F3FF',
+              100: '#EDE9FE',
+              200: '#DDD6FE',
+              300: '#C4B5FD',
+              400: '#A78BFA',
+              500: '#8B5CF6',
+              600: '#7C3AED',
+              700: '#6D28D9',
+              800: '#5B21B6',
+              900: '#4C1D95',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #FAFAFC;
+      color: #18181B;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #E4E4E7;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #A78BFA;
+    }
+
+    /* Checkerboard pattern for transparent QR preview */
+    .checkerboard {
+      background-image:
+        linear-gradient(45deg, #f0f0f5 25%, transparent 25%),
+        linear-gradient(-45deg, #f0f0f5 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #f0f0f5 75%),
+        linear-gradient(-45deg, transparent 75%, #f0f0f5 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #EDE9FE;
+      height: 6px;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #7C3AED;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.35);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Color Input Reset */
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      background: none;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid #E4E4E7;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-zinc-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <!-- Brand Logo (Purple QR Motif with QU-R inside) -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchMainView('create')">
+        <div id="navbar-logo-container" class="w-10 h-10 flex items-center justify-center rounded-xl shadow-sm shadow-brand-600/20">
+          <!-- Injected via JS so Favicon & Navbar Logo stay 100% identical -->
+        </div>
+        <div class="flex flex-col">
+          <div class="flex items-center gap-2">
+            <span class="text-xl font-extrabold tracking-tight text-zinc-900">QU-R</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-100 text-brand-700">STUDIO</span>
+          </div>
+          <span class="text-[11px] text-zinc-500 hidden sm:inline">깔끔한 동적 QR 코드 디자인 스튜디오</span>
+        </div>
+      </div>
+
+      <!-- View Switcher Pills -->
+      <nav class="flex items-center bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/60">
+        <button id="nav-btn-create" onclick="switchMainView('create')"
+          class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-brand-700 shadow-sm">
+          <i data-lucide="qr-code" class="w-4 h-4"></i>
+          <span>QR 생성기</span>
+        </button>
+        <button id="nav-btn-manage" onclick="switchMainView('manage')"
+          class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-zinc-600 hover:text-zinc-900">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span>동적 QR 관리함</span>
+          <span id="dynamic-count-badge" class="ml-0.5 px-1.5 py-0.2 text-[11px] rounded-full bg-brand-600 text-white font-bold">2</span>
+        </button>
+      </nav>
+
+      <!-- Quick Reset / Preset Action -->
+      <div class="hidden md:flex items-center gap-2">
+        <button onclick="resetToCleanDefault()"
+          class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>초기화</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MAIN VIEW 1: QR CREATOR STUDIO -->
+  <main id="view-create" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+      <!-- LEFT COLUMN: CONFIGURATION CONTROLS (7 cols) -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- Step 1: Content & Dynamic Mode Card -->
+        <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-sm overflow-hidden">
+          <div class="p-5 sm:p-6 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2.5">
+              <span class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+              <h2 class="text-base font-bold text-zinc-900">콘텐츠 및 동적 QR 설정</h2>
+            </div>
+
+            <!-- Dynamic QR Toggle Switch -->
+            <label class="inline-flex items-center gap-3 cursor-pointer select-none bg-brand-50/80 hover:bg-brand-100/70 px-3.5 py-2 rounded-xl border border-brand-200/70 transition-colors">
+              <div class="flex flex-col text-right">
+                <span class="text-xs font-bold text-brand-800 flex items-center gap-1">
+                  <i data-lucide="zap" class="w-3.5 h-3.5 text-brand-600 fill-brand-600"></i>
+                  동적 QR (Dynamic)
+                </span>
+                <span class="text-[10px] text-brand-600">인쇄 후에도 목적지 URL 수정 가능</span>
+              </div>
+              <div class="relative">
+                <input type="checkbox" id="dynamic-toggle" class="sr-only peer" checked onchange="handleDynamicToggle()" />
+                <div class="w-11 h-6 bg-zinc-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+              </div>
+            </label>
+          </div>
+
+          <!-- Content Type Tabs -->
+          <div class="px-5 sm:px-6 pt-4 bg-zinc-50/50 border-b border-zinc-100">
+            <div class="flex gap-1.5 overflow-x-auto pb-3" id="content-type-tabs">
+              <button data-type="url" onclick="setContentType('url')" class="type-tab active flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-brand-600 text-white shadow-sm">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i> 웹사이트 URL
+              </button>
+              <button data-type="text" onclick="setContentType('text')" class="type-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50">
+                <i data-lucide="align-left" class="w-3.5 h-3.5"></i> 일반 텍스트
+              </button>
+              <button data-type="wifi" onclick="setContentType('wifi')" class="type-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50">
+                <i data-lucide="wifi" class="w-3.5 h-3.5"></i> Wi-Fi 접속
+              </button>
+              <button data-type="vcard" onclick="setContentType('vcard')" class="type-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50">
+                <i data-lucide="contact" class="w-3.5 h-3.5"></i> 디지털 명함
+              </button>
+              <button data-type="email" onclick="setContentType('email')" class="type-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50">
+                <i data-lucide="mail" class="w-3.5 h-3.5"></i> 이메일
+              </button>
+            </div>
+          </div>
+
+          <!-- Dynamic QR Metadata Panel (Visible when Dynamic Mode is ON & type is URL) -->
+          <div id="dynamic-meta-panel" class="px-5 sm:px-6 pt-5 pb-1 bg-brand-50/30 border-b border-brand-100/80 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-zinc-700 mb-1">QR 캠페인 이름 (관리용)</label>
+                <input type="text" id="dyn-title" value="QU-R 공식 프로모션" oninput="updateQR()"
+                  placeholder="예: 2026 봄맞이 이벤트 배너"
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-zinc-700 mb-1">동적 단축 주소 (Short Link)</label>
+                <div class="flex items-center bg-white border border-zinc-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-brand-500/30 focus-within:border-brand-500">
+                  <span class="px-2.5 py-2 text-xs font-medium text-zinc-400 bg-zinc-50 border-r border-zinc-200 select-none">qu-r.link/</span>
+                  <input type="text" id="dyn-slug" value="welcome" oninput="sanitizeSlug(this); updateQR()"
+                    placeholder="custom-slug"
+                    class="w-full px-2.5 py-2 text-sm font-medium text-brand-700 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-brand-700 pb-3">
+              <span class="flex items-center gap-1">
+                <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                QR 코드에는 단축 링크가 인코딩되며, 연결된 최종 URL은 언제든 변경할 수 있습니다.
+              </span>
+              <button onclick="saveCurrentDynamicQR()" class="font-bold underline hover:text-brand-900 whitespace-nowrap ml-2">
+                + 관리함에 저장
+              </button>
+            </div>
+          </div>
+
+          <!-- Dynamic Input Fields by Content Type -->
+          <div class="p-5 sm:p-6 space-y-4">
+            <!-- URL Input -->
+            <div id="input-group-url" class="content-input-group space-y-2">
+              <label class="block text-xs font-semibold text-zinc-700">연결할 웹사이트 주소 (URL)</label>
+              <div class="relative">
+                <input type="url" id="field-url" value="https://qu-r.link/welcome" oninput="updateQR()"
+                  placeholder="https://example.com"
+                  class="w-full pl-10 pr-4 py-2.5 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all" />
+                <i data-lucide="globe" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3"></i>
+              </div>
+            </div>
+
+            <!-- Text Input -->
+            <div id="input-group-text" class="content-input-group hidden space-y-2">
+              <label class="block text-xs font-semibold text-zinc-700">표시할 텍스트 내용</label>
+              <textarea id="field-text" rows="3" oninput="updateQR()"
+                placeholder="QR 코드를 스캔했을 때 보여줄 메시지나 쿠폰 번호를 입력하세요."
+                class="w-full p-3.5 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all">QU-R 스튜디오에서 생성한 깔끔한 QR 코드입니다!</textarea>
+            </div>
+
+            <!-- Wi-Fi Input -->
+            <div id="input-group-wifi" class="content-input-group hidden space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">네트워크 이름 (SSID)</label>
+                  <input type="text" id="field-wifi-ssid" value="QU-R_Guest_WiFi" oninput="updateQR()"
+                    placeholder="Wi-Fi 이름"
+                    class="w-full px-3.5 py-2.5 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">비밀번호</label>
+                  <input type="text" id="field-wifi-pass" value="qur2026!" oninput="updateQR()"
+                    placeholder="비밀번호 입력"
+                    class="w-full px-3.5 py-2.5 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:border-brand-500" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-zinc-700 mb-1">보안 방식</label>
+                <select id="field-wifi-enc" onchange="updateQR()"
+                  class="w-full px-3.5 py-2.5 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:border-brand-500">
+                  <option value="WPA">WPA / WPA2 (일반적)</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">암호 없음</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- vCard Input -->
+            <div id="input-group-vcard" class="content-input-group hidden space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">이름</label>
+                  <input type="text" id="field-vc-name" value="김큐알" oninput="updateQR()"
+                    class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">회사 / 직책</label>
+                  <input type="text" id="field-vc-org" value="QU-R 디자인팀 / 리드" oninput="updateQR()"
+                    class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">전화번호</label>
+                  <input type="tel" id="field-vc-phone" value="010-1234-5678" oninput="updateQR()"
+                    class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-700 mb-1">이메일</label>
+                  <input type="email" id="field-vc-email" value="hello@qu-r.link" oninput="updateQR()"
+                    class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Email Input -->
+            <div id="input-group-email" class="content-input-group hidden space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-zinc-700 mb-1">받는 사람 이메일</label>
+                <input type="email" id="field-email-to" value="contact@qu-r.link" oninput="updateQR()"
+                  class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-zinc-700 mb-1">제목</label>
+                <input type="text" id="field-email-sub" value="QU-R 문의사항" oninput="updateQR()"
+                  class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:border-brand-500" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: QR Shape & Corner Style -->
+        <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-sm p-5 sm:p-6 space-y-6">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+              <h2 class="text-base font-bold text-zinc-900">큐알 모양 및 스타일 커스텀</h2>
+            </div>
+            <span class="text-xs text-zinc-400">실시간 반영</span>
+          </div>
+
+          <!-- Dot Body Pattern -->
+          <div class="space-y-2.5">
+            <label class="block text-xs font-semibold text-zinc-700">도트(패턴) 모양</label>
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5" id="dot-shape-grid">
+              <button type="button" data-shape="rounded" onclick="setDotShape('rounded')"
+                class="shape-btn active flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 transition-all">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="2.2"/><rect x="14" y="3" width="7" height="7" rx="2.2"/><rect x="3" y="14" width="7" height="7" rx="2.2"/><rect x="14" y="14" width="7" height="7" rx="2.2"/></svg>
+                <span class="text-[11px] font-semibold">둥근 사각</span>
+              </button>
+              <button type="button" data-shape="dots" onclick="setDotShape('dots')"
+                class="shape-btn flex flex-col items-center gap-1.5 p-3 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><circle cx="6.5" cy="6.5" r="3.5"/><circle cx="17.5" cy="6.5" r="3.5"/><circle cx="6.5" cy="17.5" r="3.5"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>
+                <span class="text-[11px] font-semibold">원형 도트</span>
+              </button>
+              <button type="button" data-shape="square" onclick="setDotShape('square')"
+                class="shape-btn flex flex-col items-center gap-1.5 p-3 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5"/><rect x="13.5" y="3" width="7.5" height="7.5"/><rect x="3" y="13.5" width="7.5" height="7.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5"/></svg>
+                <span class="text-[11px] font-semibold">기본 사각</span>
+              </button>
+              <button type="button" data-shape="diamond" onclick="setDotShape('diamond')"
+                class="shape-btn flex flex-col items-center gap-1.5 p-3 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><polygon points="6.5,2.5 10.5,6.5 6.5,10.5 2.5,6.5"/><polygon points="17.5,2.5 21.5,6.5 17.5,10.5 13.5,6.5"/><polygon points="6.5,13.5 10.5,17.5 6.5,21.5 2.5,17.5"/><polygon points="17.5,13.5 21.5,17.5 17.5,21.5 13.5,17.5"/></svg>
+                <span class="text-[11px] font-semibold">다이아몬드</span>
+              </button>
+              <button type="button" data-shape="classy" onclick="setDotShape('classy')"
+                class="shape-btn flex flex-col items-center gap-1.5 p-3 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6a3 3 0 0 1 3-3h4v7H3V6zm11-3h4a3 3 0 0 1 3 3v4h-7V3zM3 14h7v7H6a3 3 0 0 1-3-3v-4zm11 0h7v4a3 3 0 0 1-3 3h-4v-7z"/></svg>
+                <span class="text-[11px] font-semibold">클래식</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Corner Eye Frame & Center Style -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold text-zinc-700">모서리 프레임 (눈 테두리)</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-eye="rounded" onclick="setEyeStyle('rounded')"
+                  class="eye-btn active py-2 px-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 text-xs font-semibold">
+                  둥근 사각
+                </button>
+                <button type="button" data-eye="circle" onclick="setEyeStyle('circle')"
+                  class="eye-btn py-2 px-2.5 rounded-xl border border-zinc-200 text-zinc-600 hover:border-brand-300 text-xs font-semibold">
+                  원형
+                </button>
+                <button type="button" data-eye="square" onclick="setEyeStyle('square')"
+                  class="eye-btn py-2 px-2.5 rounded-xl border border-zinc-200 text-zinc-600 hover:border-brand-300 text-xs font-semibold">
+                  직각 사각
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold text-zinc-700">오류 복원 수준 (로고 삽입 시 H 권장)</label>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-ecc="L" onclick="setEccLevel('L')" class="ecc-btn py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-600">L (7%)</button>
+                <button type="button" data-ecc="M" onclick="setEccLevel('M')" class="ecc-btn py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-600">M (15%)</button>
+                <button type="button" data-ecc="Q" onclick="setEccLevel('Q')" class="ecc-btn py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-600">Q (25%)</button>
+                <button type="button" data-ecc="H" onclick="setEccLevel('H')" class="ecc-btn active py-2 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-xs font-bold text-brand-700">H (30%)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Color & Gradient Customization -->
+          <div class="space-y-3 pt-2 border-t border-zinc-100">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-semibold text-zinc-700">컬러 및 그라데이션</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-zinc-600">
+                <input type="checkbox" id="gradient-toggle" checked onchange="updateQR()" class="rounded text-brand-600 focus:ring-brand-500" />
+                <span>그라데이션 적용</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="flex items-center justify-between p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/50">
+                <span class="text-xs font-medium text-zinc-600">메인 컬러</span>
+                <div class="flex items-center gap-2">
+                  <span id="fg-hex-label" class="text-[11px] font-mono text-zinc-500">#7C3AED</span>
+                  <input type="color" id="fg-color" value="#7C3AED" oninput="syncColorLabels(); updateQR()" class="w-7 h-7 cursor-pointer" />
+                </div>
+              </div>
+
+              <div id="gradient-end-box" class="flex items-center justify-between p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/50">
+                <span class="text-xs font-medium text-zinc-600">보조 컬러</span>
+                <div class="flex items-center gap-2">
+                  <span id="fg2-hex-label" class="text-[11px] font-mono text-zinc-500">#4F46E5</span>
+                  <input type="color" id="fg-color-2" value="#4F46E5" oninput="syncColorLabels(); updateQR()" class="w-7 h-7 cursor-pointer" />
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/50">
+                <span class="text-xs font-medium text-zinc-600">배경 컬러</span>
+                <div class="flex items-center gap-2">
+                  <label class="inline-flex items-center gap-1 text-[11px] text-zinc-500 cursor-pointer mr-1" title="투명 배경">
+                    <input type="checkbox" id="transparent-bg" onchange="updateQR()" class="rounded text-brand-600" />
+                    투명
+                  </label>
+                  <input type="color" id="bg-color" value="#FFFFFF" oninput="syncColorLabels(); updateQR()" class="w-7 h-7 cursor-pointer" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Curated Color Swatches -->
+            <div class="flex items-center gap-2 pt-1">
+              <span class="text-[11px] text-zinc-400">추천 팔레트:</span>
+              <button type="button" onclick="applyColorPreset('#7C3AED', '#4F46E5', true)" class="w-6 h-6 rounded-full bg-gradient-to-tr from-[#7C3AED] to-[#4F46E5] ring-2 ring-offset-1 ring-brand-400" title="QU-R 시그니처 퍼플"></button>
+              <button type="button" onclick="applyColorPreset('#18181B', '#3F3F46', false)" class="w-6 h-6 rounded-full bg-zinc-900 border border-zinc-300" title="모던 차콜 블랙"></button>
+              <button type="button" onclick="applyColorPreset('#6D28D9', '#EC4899', true)" class="w-6 h-6 rounded-full bg-gradient-to-tr from-[#6D28D9] to-[#EC4899]" title="바이올렛 핑크"></button>
+              <button type="button" onclick="applyColorPreset('#0F766E', '#0284C7', true)" class="w-6 h-6 rounded-full bg-gradient-to-tr from-[#0F766E] to-[#0284C7]" title="에메랄드 오션"></button>
+              <button type="button" onclick="applyColorPreset('#1E3A8A', '#3B82F6', true)" class="w-6 h-6 rounded-full bg-gradient-to-tr from-[#1E3A8A] to-[#3B82F6]" title="딥 로열 블루"></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: Center Logo & Clean Frame -->
+        <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-sm p-5 sm:p-6 space-y-6">
+          <div class="flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+            <h2 class="text-base font-bold text-zinc-900">중앙 로고 및 깔끔 프레임</h2>
+          </div>
+
+          <!-- Center Logo Presets & Upload -->
+          <div class="space-y-3">
+            <label class="block text-xs font-semibold text-zinc-700">중앙 로고 선택 또는 이미지 업로드</label>
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+              <!-- Preset 1: QU-R Signature Purple QR Logo -->
+              <button type="button" data-logo="qur" onclick="selectLogoPreset('qur')"
+                class="logo-preset-btn active flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/70 transition-all">
+                <div id="preset-qur-thumb" class="w-8 h-8"></div>
+                <span class="text-[11px] font-bold text-brand-700">QU-R 로고</span>
+              </button>
+
+              <!-- Preset 2: None -->
+              <button type="button" data-logo="none" onclick="selectLogoPreset('none')"
+                class="logo-preset-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-500 transition-all">
+                <div class="w-8 h-8 rounded-lg bg-zinc-100 flex items-center justify-center">
+                  <i data-lucide="ban" class="w-4 h-4"></i>
+                </div>
+                <span class="text-[11px] font-medium">없음</span>
+              </button>
+
+              <!-- Preset 3: Link -->
+              <button type="button" data-logo="link" onclick="selectLogoPreset('link')"
+                class="logo-preset-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <div class="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center">
+                  <i data-lucide="link-2" class="w-4 h-4"></i>
+                </div>
+                <span class="text-[11px] font-medium">링크</span>
+              </button>
+
+              <!-- Preset 4: Wi-Fi -->
+              <button type="button" data-logo="wifi" onclick="selectLogoPreset('wifi')"
+                class="logo-preset-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <div class="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
+                  <i data-lucide="wifi" class="w-4 h-4"></i>
+                </div>
+                <span class="text-[11px] font-medium">와이파이</span>
+              </button>
+
+              <!-- Preset 5: Heart -->
+              <button type="button" data-logo="heart" onclick="selectLogoPreset('heart')"
+                class="logo-preset-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all">
+                <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center">
+                  <i data-lucide="heart" class="w-4 h-4 fill-rose-500"></i>
+                </div>
+                <span class="text-[11px] font-medium">하트</span>
+              </button>
+
+              <!-- Upload Custom Image -->
+              <label class="flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border border-dashed border-brand-300 bg-brand-50/30 hover:bg-brand-50 text-brand-700 cursor-pointer transition-all">
+                <div class="w-8 h-8 rounded-lg bg-white border border-brand-200 flex items-center justify-center">
+                  <i data-lucide="upload" class="w-4 h-4"></i>
+                </div>
+                <span class="text-[11px] font-semibold">직접 업로드</span>
+                <input type="file" id="logo-upload-input" accept="image/*" class="hidden" onchange="handleLogoUpload(event)" />
+              </label>
+            </div>
+
+            <!-- Logo Size & Padding Sliders -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <span class="font-medium text-zinc-600">로고 크기</span>
+                  <span id="logo-size-val" class="font-bold text-brand-700">24%</span>
+                </div>
+                <input type="range" id="logo-size" min="14" max="32" value="24" oninput="document.getElementById('logo-size-val').textContent = this.value + '%'; updateQR()" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <span class="font-medium text-zinc-600">로고 여백 (보호 테두리)</span>
+                  <span id="logo-pad-val" class="font-bold text-brand-700">6px</span>
+                </div>
+                <input type="range" id="logo-padding" min="0" max="16" value="6" oninput="document.getElementById('logo-pad-val').textContent = this.value + 'px'; updateQR()" class="w-full" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Clean Frame / Badge Presets -->
+          <div class="space-y-3 pt-3 border-t border-zinc-100">
+            <label class="block text-xs font-semibold text-zinc-700">깔끔한 외곽 프레임</label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button type="button" data-frame="none" onclick="setFrameStyle('none')"
+                class="frame-btn py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-600 hover:border-brand-300">
+                프레임 없음
+              </button>
+              <button type="button" data-frame="badge" onclick="setFrameStyle('badge')"
+                class="frame-btn active py-2.5 px-3 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-xs font-semibold text-brand-700">
+                하단 배지형
+              </button>
+              <button type="button" data-frame="card" onclick="setFrameStyle('card')"
+                class="frame-btn py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-600 hover:border-brand-300">
+                모던 카드형
+              </button>
+            </div>
+
+            <div id="frame-text-container" class="pt-1">
+              <label class="block text-[11px] font-medium text-zinc-500 mb-1">프레임 안내 문구</label>
+              <input type="text" id="frame-text" value="SCAN ME • QU-R" maxlength="24" oninput="updateQR()"
+                placeholder="예: SCAN ME, 메뉴판 보기"
+                class="w-full px-3.5 py-2 text-sm bg-zinc-50/70 border border-zinc-200 rounded-xl focus:bg-white focus:outline-none focus:border-brand-500" />
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT COLUMN: STICKY LIVE PREVIEW & EXPORT (5 cols) -->
+      <div class="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
+        <div class="bg-white rounded-3xl border border-zinc-200/80 shadow-xl shadow-brand-900/5 p-6 sm:p-7 flex flex-col items-center">
+
+          <!-- Top Status Pill -->
+          <div class="w-full flex items-center justify-between mb-5">
+            <div id="preview-mode-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200/80 text-brand-700 text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-brand-600 animate-pulse"></span>
+              <span>동적 QR 활성화됨</span>
+            </div>
+            <span class="text-xs font-medium text-zinc-400">고해상도 벡터 렌더링</span>
+          </div>
+
+          <!-- Canvas Preview Container -->
+          <div class="w-full aspect-square max-w-[340px] rounded-2xl checkerboard border border-zinc-200/70 flex items-center justify-center p-4 shadow-inner relative overflow-hidden">
+            <canvas id="qr-canvas" class="max-w-full max-h-full rounded-xl transition-transform duration-200"></canvas>
+          </div>
+
+          <!-- Encoded Target URL Preview -->
+          <div class="w-full mt-5 p-3 rounded-xl bg-zinc-50 border border-zinc-200/70 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <span class="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">인코딩된 데이터</span>
+              <p id="encoded-preview-text" class="text-xs font-mono text-zinc-700 truncate">https://qu-r.link/welcome</p>
+            </div>
+            <button onclick="copyEncodedText()" class="p-2 text-zinc-500 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors" title="링크 복사">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Resolution & Download Controls -->
+          <div class="w-full mt-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-zinc-700">다운로드 해상도</span>
+              <div class="flex bg-zinc-100 p-0.5 rounded-lg">
+                <button type="button" data-res="512" onclick="setExportResolution(512)" class="res-btn px-2.5 py-1 rounded-md text-zinc-600 font-medium">512px</button>
+                <button type="button" data-res="1024" onclick="setExportResolution(1024)" class="res-btn active px-2.5 py-1 rounded-md bg-white text-brand-700 font-bold shadow-sm">1024px</button>
+                <button type="button" data-res="2048" onclick="setExportResolution(2048)" class="res-btn px-2.5 py-1 rounded-md text-zinc-600 font-medium">2048px</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button type="button" onclick="downloadQR('png')"
+                class="col-span-2 sm:col-span-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-brand-600/25 transition-all">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>PNG 다운로드</span>
+              </button>
+              <button type="button" onclick="copyQRToClipboard()"
+                class="col-span-2 sm:col-span-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 font-bold text-sm transition-all">
+                <i data-lucide="clipboard-copy" class="w-4 h-4"></i>
+                <span>이미지 복사</span>
+              </button>
+            </div>
+
+            <button type="button" onclick="saveCurrentDynamicQR()" id="save-dynamic-cta"
+              class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-zinc-200 hover:border-brand-300 hover:bg-zinc-50 text-zinc-700 font-semibold text-xs transition-all">
+              <i data-lucide="bookmark-plus" class="w-4 h-4 text-brand-600"></i>
+              <span>동적 QR 관리함에 현재 설정 저장하기</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- MAIN VIEW 2: DYNAMIC QR MANAGEMENT DASHBOARD -->
+  <main id="view-manage" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-zinc-200/80 shadow-sm">
+      <div>
+        <h1 class="text-xl font-extrabold text-zinc-900 flex items-center gap-2">
+          <i data-lucide="layers" class="w-5 h-5 text-brand-600"></i>
+          동적 QR 관리함
+        </h1>
+        <p class="text-xs text-zinc-500 mt-1">
+          생성된 QR 코드의 이미지를 다시 인쇄하지 않고도 연결될 최종 목적지 URL을 실시간으로 수정하거나 일시정지할 수 있습니다.
+        </p>
+      </div>
+      <button onclick="switchMainView('create')"
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition-all">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>새 동적 QR 만들기</span>
+      </button>
+    </div>
+
+    <!-- Dynamic QR Cards Grid -->
+    <div id="dynamic-qr-list" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Populated dynamically via JavaScript -->
+    </div>
+  </main>
+
+  <!-- Edit Destination Modal for Dynamic QR -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden bg-zinc-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-zinc-900">동적 QR 목적지 URL 수정</h3>
+        <button onclick="closeEditModal()" class="p-1 text-zinc-400 hover:text-zinc-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-500">
+        단축 링크 <span id="modal-short-url" class="font-mono font-bold text-brand-700"></span>가 연결될 새 주소를 입력하세요. 기존 QR 패턴은 그대로 유지됩니다.
+      </p>
+      <input type="hidden" id="modal-item-id" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-zinc-700 mb-1">캠페인 이름</label>
+          <input type="text" id="modal-edit-title" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl focus:outline-none focus:border-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-700 mb-1">새 목적지 URL</label>
+          <input type="url" id="modal-edit-dest" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl focus:outline-none focus:border-brand-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100">취소</button>
+        <button onclick="confirmEditDynamicQR()" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">변경사항 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 1. BRAND LOGO & FAVICON GENERATOR
+     * Generates a sleek purple QR code SVG containing "QU-R" cleanly in the center.
+     * Injects it into both the browser tab <link rel="icon"> and the app header/presets.
+     */
+    function getQURBrandSVG(size = 64) {
+      return `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+          <defs>
+            <linearGradient id="qurGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#8B5CF6"/>
+              <stop offset="100%" stop-color="#6D28D9"/>
+            </linearGradient>
+          </defs>
+          <!-- Rounded Purple QR Base -->
+          <rect width="64" height="64" rx="16" fill="url(#qurGrad)"/>
+          <!-- Subtle QR Finder Corners -->
+          <rect x="8" y="8" width="14" height="14" rx="3.5" stroke="white" stroke-width="2.6" stroke-opacity="0.9"/>
+          <rect x="12.5" y="12.5" width="5" height="5" rx="1.2" fill="white"/>
+
+          <rect x="42" y="8" width="14" height="14" rx="3.5" stroke="white" stroke-width="2.6" stroke-opacity="0.9"/>
+          <rect x="46.5" y="12.5" width="5" height="5" rx="1.2" fill="white"/>
+
+          <rect x="8" y="42" width="14" height="14" rx="3.5" stroke="white" stroke-width="2.6" stroke-opacity="0.9"/>
+          <rect x="12.5" y="46.5" width="5" height="5" rx="1.2" fill="white"/>
+
+          <!-- Decorative QR Data Dots -->
+          <rect x="27" y="9" width="4" height="4" rx="1" fill="white" fill-opacity="0.75"/>
+          <rect x="33" y="14" width="4" height="4" rx="1" fill="white" fill-opacity="0.75"/>
+          <rect x="9" y="27" width="4" height="4" rx="1" fill="white" fill-opacity="0.75"/>
+          <rect x="51" y="27" width="4" height="4" rx="1" fill="white" fill-opacity="0.75"/>
+          <rect x="44" y="44" width="5" height="5" rx="1.2" fill="white" fill-opacity="0.85"/>
+          <rect x="51" y="51" width="5" height="5" rx="1.2" fill="white" fill-opacity="0.85"/>
+          <rect x="28" y="50" width="4" height="4" rx="1" fill="white" fill-opacity="0.75"/>
+
+          <!-- Center Crisp Pill Badge with "QU-R" -->
+          <rect x="11" y="23.5" width="42" height="17" rx="5.5" fill="white" />
+          <text x="32" y="35.2" text-anchor="middle" fill="#6D28D9"
+                font-family="Pretendard, -apple-system, BlinkMacSystemFont, sans-serif"
+                font-weight="900" font-size="11.2" letter-spacing="-0.3">QU-R</text>
+        </svg>
+      `.trim();
+    }
+
+    // Pre-create reusable Image object for Canvas drawing
+    const qurLogoImage = new Image();
+    const qurSvgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(getQURBrandSVG(128));
+    qurLogoImage.src = qurSvgDataUrl;
+
+    function initBranding() {
+      // 1. Set Browser Tab Favicon
+      const faviconEl = document.getElementById('dynamic-favicon');
+      if (faviconEl) {
+        faviconEl.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(getQURBrandSVG(64));
+      }
+      // 2. Set Navbar Logo
+      const navLogo = document.getElementById('navbar-logo-container');
+      if (navLogo) {
+        navLogo.innerHTML = getQURBrandSVG(40);
+      }
+      // 3. Set Preset Thumbnail
+      const presetThumb = document.getElementById('preset-qur-thumb');
+      if (presetThumb) {
+        presetThumb.innerHTML = getQURBrandSVG(32);
+      }
+    }
+
+    /**
+     * 2. APPLICATION STATE
+     */
+    const state = {
+      contentType: 'url',
+      isDynamic: true,
+      dotShape: 'rounded',      // 'rounded' | 'dots' | 'square' | 'diamond' | 'classy'
+      eyeStyle: 'rounded',      // 'rounded' | 'circle' | 'square'
+      eccLevel: 'H',            // 'L' | 'M' | 'Q' | 'H'
+      logoPreset: 'qur',        // 'qur' | 'none' | 'link' | 'wifi' | 'heart' | 'custom'
+      customLogoImg: null,
+      frameStyle: 'badge',      // 'none' | 'badge' | 'card'
+      exportResolution: 1024,
+      dynamicItems: [
+        {
+          id: 'dyn-1',
+          title: 'QU-R 공식 프로모션',
+          slug: 'welcome',
+          destination: 'https://qu-r.link/welcome',
+          active: true,
+          scans: 148,
+          createdAt: '2026-12-01'
+        },
+        {
+          id: 'dyn-2',
+          title: '매장 테이블 스마트 메뉴판',
+          slug: 'cafe-menu',
+          destination: 'https://example.com/menu/winter-special',
+          active: true,
+          scans: 412,
+          createdAt: '2026-12-03'
+        }
+      ]
+    };
+
+    // Load saved dynamic QRs from localStorage if available
+    try {
+      const saved = localStorage.getItem('qur_dynamic_items');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.dynamicItems = parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('LocalStorage read skipped:', e);
+    }
+
+    function persistDynamicItems() {
+      try {
+        localStorage.setItem('qur_dynamic_items', JSON.stringify(state.dynamicItems));
+      } catch (e) {}
+      document.getElementById('dynamic-count-badge').textContent = state.dynamicItems.length;
+    }
+
+    /**
+     * 3. UI & NAVIGATION CONTROLS
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const iconName = type === 'success' ? 'check-circle-2' : 'info';
+      toast.className = 'pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-zinc-900 text-white text-xs font-semibold shadow-lg transition-all transform translate-y-2 opacity-0';
+      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 text-brand-400"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+
+    function switchMainView(view) {
+      const createView = document.getElementById('view-create');
+      const manageView = document.getElementById('view-manage');
+      const btnCreate = document.getElementById('nav-btn-create');
+      const btnManage = document.getElementById('nav-btn-manage');
+
+      if (view === 'create') {
+        createView.classList.remove('hidden');
+        manageView.classList.add('hidden');
+        btnCreate.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-brand-700 shadow-sm';
+        btnManage.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-zinc-600 hover:text-zinc-900';
+      } else {
+        createView.classList.add('hidden');
+        manageView.classList.remove('hidden');
+        btnManage.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-brand-700 shadow-sm';
+        btnCreate.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-zinc-600 hover:text-zinc-900';
+        renderDynamicManager();
+      }
+    }
+
+    function setContentType(type) {
+      state.contentType = type;
+
+      // Update tab button styles
+      document.querySelectorAll('.type-tab').forEach(btn => {
+        if (btn.dataset.type === type) {
+          btn.className = 'type-tab active flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-brand-600 text-white shadow-sm';
+        } else {
+          btn.className = 'type-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50';
+        }
+      });
+
+      // Toggle visible input fields
+      document.querySelectorAll('.content-input-group').forEach(grp => grp.classList.add('hidden'));
+      document.getElementById(`input-group-${type}`).classList.remove('hidden');
+
+      // Show dynamic panel only for URL type when dynamic toggle is active
+      handleDynamicToggle();
+      updateQR();
+    }
+
+    function handleDynamicToggle() {
+      const checked = document.getElementById('dynamic-toggle').checked;
+      state.isDynamic = checked && state.contentType === 'url';
+
+      const dynPanel = document.getElementById('dynamic-meta-panel');
+      const modeBadge = document.getElementById('preview-mode-badge');
+      const saveBtn = document.getElementById('save-dynamic-cta');
+
+      if (state.contentType === 'url' && checked) {
+        dynPanel.classList.remove('hidden');
+        modeBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200/80 text-brand-700 text-xs font-bold';
+        modeBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-brand-600 animate-pulse"></span><span>동적 QR 활성화됨</span>`;
+        saveBtn.classList.remove('hidden');
+      } else {
+        dynPanel.classList.add('hidden');
+        modeBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-zinc-600 text-xs font-bold';
+        modeBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-zinc-400"></span><span>정적 QR 모드</span>`;
+        saveBtn.classList.add('hidden');
+      }
+      updateQR();
+    }
+
+    function sanitizeSlug(input) {
+      input.value = input.value.toLowerCase().replace(/[^a-z0-9-_]/g, '');
+    }
+
+    function setDotShape(shape) {
+      state.dotShape = shape;
+      document.querySelectorAll('.shape-btn').forEach(btn => {
+        if (btn.dataset.shape === shape) {
+          btn.className = 'shape-btn active flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 transition-all';
+        } else {
+          btn.className = 'shape-btn flex flex-col items-center gap-1.5 p-3 rounded-xl border border-zinc-200 hover:border-brand-300 text-zinc-600 transition-all';
+        }
+      });
+      updateQR();
+    }
+
+    function setEyeStyle(style) {
+      state.eyeStyle = style;
+      document.querySelectorAll('.eye-btn').forEach(btn => {
+        if (btn.dataset.eye === style) {
+          btn.className = 'eye-btn active py-2 px-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 text-xs font-semibold';
+        } else {
+          btn.className = 'eye-btn py-2 px-2.5 rounded-xl border border-zinc-200 text-zinc-600 hover:border-brand-300 text-xs font-semibold';
+        }
+      });
+      updateQR();
+    }
+
+    function setEccLevel(level) {
+      state.eccLevel = level;
+      document.querySelectorAll('.ecc-btn').forEach(btn => {
+        if (btn.dataset.ecc === level) {
+          btn.className = 'ecc-btn active py-2 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-xs font-bold text-brand-700';
+        } else {
+          btn.className = 'ecc-btn py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-600';
+        }
+      });
+      updateQR();
+    }
+
+    function syncColorLabels() {
+      document.getElementById('fg-hex-label').textContent = document.getElementById('fg-color').value.toUpperCase();
+      document.getElementById('fg2-hex-label').textContent = document.getElementById('fg-color-2').value.toUpperCase();
+    }
+
+    function applyColorPreset(c1, c2, useGrad) {
+      document.getElementById('fg-color').value = c1;
+      document.getElementById('fg-color-2').value = c2;
+      document.getElementById('gradient-toggle').checked = useGrad;
+      syncColorLabels();
+      updateQR();
+    }
+
+    function selectLogoPreset(preset) {
+      state.logoPreset = preset;
+      document.querySelectorAll('.logo-preset-btn').forEach(btn => {
+        if (btn.dataset.logo === preset) {
+          btn.classList.add('border-2', 'border-brand-600', 'bg-brand-50/70');
+          btn.classList.remove('border', 'border-zinc-200');
+        } else {
+          btn.classList.remove('border-2', 'border-brand-600', 'bg-brand-50/70');
+          btn.classList.add('border', 'border-zinc-200');
+        }
+      });
+      // Automatically recommend High ECC when logo is enabled
+      if (preset !== 'none' && state.eccLevel !== 'H') {
+        setEccLevel('H');
+      } else {
+        updateQR();
+      }
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          state.customLogoImg = img;
+          state.logoPreset = 'custom';
+          document.querySelectorAll('.logo-preset-btn').forEach(btn => {
+            btn.classList.remove('border-2', 'border-brand-600', 'bg-brand-50/70');
+            btn.classList.add('border', 'border-zinc-200');
+          });
+          setEccLevel('H');
+          showToast('커스텀 로고 이미지가 적용되었습니다.');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function setFrameStyle(frame) {
+      state.frameStyle = frame;
+      document.querySelectorAll('.frame-btn').forEach(btn => {
+        if (btn.dataset.frame === frame) {
+          btn.className = 'frame-btn active py-2.5 px-3 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-xs font-semibold text-brand-700';
+        } else {
+          btn.className = 'frame-btn py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-600 hover:border-brand-300';
+        }
+      });
+      const textBox = document.getElementById('frame-text-container');
+      if (frame === 'none') {
+        textBox.classList.add('hidden');
+      } else {
+        textBox.classList.remove('hidden');
+      }
+      updateQR();
+    }
+
+    function setExportResolution(res) {
+      state.exportResolution = res;
+      document.querySelectorAll('.res-btn').forEach(btn => {
+        if (Number(btn.dataset.res) === res) {
+          btn.className = 'res-btn active px-2.5 py-1 rounded-md bg-white text-brand-700 font-bold shadow-sm';
+        } else {
+          btn.className = 'res-btn px-2.5 py-1 rounded-md text-zinc-600 font-medium';
+        }
+      });
+    }
+
+    function resetToCleanDefault() {
+      setContentType('url');
+      document.getElementById('dynamic-toggle').checked = true;
+      document.getElementById('dyn-title').value = 'QU-R 공식 프로모션';
+      document.getElementById('dyn-slug').value = 'welcome';
+      document.getElementById('field-url').value = 'https://qu-r.link/welcome';
+      setDotShape('rounded');
+      setEyeStyle('rounded');
+      setEccLevel('H');
+      applyColorPreset('#7C3AED', '#4F46E5', true);
+      document.getElementById('transparent-bg').checked = false;
+      document.getElementById('bg-color').value = '#FFFFFF';
+      selectLogoPreset('qur');
+      document.getElementById('logo-size').value = 24;
+      document.getElementById('logo-size-val').textContent = '24%';
+      document.getElementById('logo-padding').value = 6;
+      document.getElementById('logo-pad-val').textContent = '6px';
+      setFrameStyle('badge');
+      document.getElementById('frame-text').value = 'SCAN ME • QU-R';
+      handleDynamicToggle();
+      showToast('QU-R 기본 깔끔 스타일로 초기화되었습니다.');
+    }
+
+    /**
+     * 4. DATA PAYLOAD BUILDER
+     */
+    function getPayloadString() {
+      if (state.contentType === 'url') {
+        if (state.isDynamic) {
+          const slug = document.getElementById('dyn-slug').value.trim() || 'welcome';
+          return `https://qu-r.link/${slug}`;
+        }
+        return document.getElementById('field-url').value.trim() || 'https://qu-r.link';
+      }
+      if (state.contentType === 'text') {
+        return document.getElementById('field-text').value || 'QU-R';
+      }
+      if (state.contentType === 'wifi') {
+        const ssid = document.getElementById('field-wifi-ssid').value || 'WiFi';
+        const pass = document.getElementById('field-wifi-pass').value || '';
+        const enc = document.getElementById('field-wifi-enc').value;
+        return `WIFI:T:${enc};S:${ssid};P:${pass};;`;
+      }
+      if (state.contentType === 'vcard') {
+        const name = document.getElementById('field-vc-name').value || '';
+        const org = document.getElementById('field-vc-org').value || '';
+        const phone = document.getElementById('field-vc-phone').value || '';
+        const email = document.getElementById('field-vc-email').value || '';
+        return `BEGIN:VCARD\nVERSION:3.0\nN:${name}\nFN:${name}\nORG:${org}\nTEL:${phone}\nEMAIL:${email}\nEND:VCARD`;
+      }
+      if (state.contentType === 'email') {
+        const to = document.getElementById('field-email-to').value || '';
+        const sub = encodeURIComponent(document.getElementById('field-email-sub').value || '');
+        return `mailto:${to}?subject=${sub}`;
+      }
+      return 'https://qu-r.link';
+    }
+
+    /**
+     * 5. HIGH-PRECISION CUSTOM QR CANVAS RENDERER
+     * Renders custom dot shapes, custom finder eyes, gradients, center logo badges, and clean frames.
+     */
+    function isFinderZone(row, col, count) {
+      // Top-left 7x7
+      if (row < 7 && col < 7) return true;
+      // Top-right 7x7
+      if (row < 7 && col >= count - 7) return true;
+      // Bottom-left 7x7
+      if (row >= count - 7 && col < 7) return true;
+      return false;
+    }
+
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function drawFinderEye(ctx, startX, startY, cellSize, eyeStyle, fillStyle, bgColor, isTransparent) {
+      const outerSize = cellSize * 7;
+      const middleSize = cellSize * 5;
+      const innerSize = cellSize * 3;
+
+      ctx.fillStyle = fillStyle;
+
+      if (eyeStyle === 'circle') {
+        const cx = startX + outerSize / 2;
+        const cy = startY + outerSize / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isTransparent) {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.beginPath();
+          ctx.arc(cx, cy, middleSize / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.fillStyle = bgColor;
+          ctx.beginPath();
+          ctx.arc(cx, cy, middleSize / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const outerR = eyeStyle === 'rounded' ? cellSize * 1.8 : 0;
+        const midR = eyeStyle === 'rounded' ? cellSize * 1.2 : 0;
+        const innerR = eyeStyle === 'rounded' ? cellSize * 0.85 : 0;
+
+        drawRoundedRectPath(ctx, startX, startY, outerSize, outerSize, outerR);
+        ctx.fill();
+
+        if (isTransparent) {
+          ctx.globalCompositeOperation = 'destination-out';
+          drawRoundedRectPath(ctx, startX + cellSize, startY + cellSize, middleSize, middleSize, midR);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.fillStyle = bgColor;
+          drawRoundedRectPath(ctx, startX + cellSize, startY + cellSize, middleSize, middleSize, midR);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = fillStyle;
+        drawRoundedRectPath(ctx, startX + cellSize * 2, startY + cellSize * 2, innerSize, innerSize, innerR);
+        ctx.fill();
+      }
+    }
+
+    function drawCenterLogoOverlay(ctx, qrX, qrY, qrSize, bgColor) {
+      if (state.logoPreset === 'none') return;
+
+      const ratio = Number(document.getElementById('logo-size').value) / 100;
+      const pad = Number(document.getElementById('logo-padding').value) * (qrSize / 320);
+      const logoDim = qrSize * ratio;
+      const boxDim = logoDim + pad * 2;
+      const boxX = qrX + (qrSize - boxDim) / 2;
+      const boxY = qrY + (qrSize - boxDim) / 2;
+      const logoX = qrX + (qrSize - logoDim) / 2;
+      const logoY = qrY + (qrSize - logoDim) / 2;
+
+      // Draw crisp protective background badge behind logo
+      ctx.save();
+      ctx.fillStyle = bgColor;
+      drawRoundedRectPath(ctx, boxX, boxY, boxDim, boxDim, boxDim * 0.24);
+      ctx.fill();
+
+      // Draw selected logo
+      if (state.logoPreset === 'qur') {
+        if (qurLogoImage.complete) {
+          ctx.drawImage(qurLogoImage, logoX, logoY, logoDim, logoDim);
+        }
+      } else if (state.logoPreset === 'custom' && state.customLogoImg) {
+        drawRoundedRectPath(ctx, logoX, logoY, logoDim, logoDim, logoDim * 0.18);
+        ctx.clip();
+        ctx.drawImage(state.customLogoImg, logoX, logoY, logoDim, logoDim);
+      } else {
+        // Built-in vector icon badges (Link, Wi-Fi, Heart)
+        const palette = {
+          link: { bg: '#EDE9FE', fg: '#6D28D9' },
+          wifi: { bg: '#E0F2FE', fg: '#0284C7' },
+          heart: { bg: '#FFE4E6', fg: '#E11D48' }
+        }[state.logoPreset] || { bg: '#EDE9FE', fg: '#6D28D9' };
+
+        ctx.fillStyle = palette.bg;
+        drawRoundedRectPath(ctx, logoX, logoY, logoDim, logoDim, logoDim * 0.22);
+        ctx.fill();
+
+        ctx.strokeStyle = palette.fg;
+        ctx.fillStyle = palette.fg;
+        ctx.lineWidth = Math.max(2, logoDim * 0.08);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const cx = logoX + logoDim / 2;
+        const cy = logoY + logoDim / 2;
+        const s = logoDim * 0.26;
+
+        if (state.logoPreset === 'heart') {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + s * 0.85);
+          ctx.bezierCurveTo(cx - s * 1.4, cy - s * 0.1, cx - s * 0.7, cy - s * 1.1, cx, cy - s * 0.35);
+          ctx.bezierCurveTo(cx + s * 0.7, cy - s * 1.1, cx + s * 1.4, cy - s * 0.1, cx, cy + s * 0.85);
+          ctx.fill();
+        } else if (state.logoPreset === 'wifi') {
+          [0.95, 0.62, 0.3].forEach((rMul, idx) => {
+            if (idx === 2) {
+              ctx.beginPath();
+              ctx.arc(cx, cy + s * 0.55, s * 0.14, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.beginPath();
+              ctx.arc(cx, cy + s * 0.55, s * rMul, Math.PI * 1.22, Math.PI * 1.78);
+              ctx.stroke();
+            }
+          });
+        } else {
+          // Link chain icon
+          ctx.beginPath();
+          ctx.arc(cx - s * 0.25, cy + s * 0.25, s * 0.42, Math.PI * 0.25, Math.PI * 1.25);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + s * 0.25, cy - s * 0.25, s * 0.42, Math.PI * 1.25, Math.PI * 0.25);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function renderQRToCanvas(canvas, targetSize) {
+      const payload = getPayloadString();
+      document.getElementById('encoded-preview-text').textContent = payload;
+
+      // Generate QR Matrix using qrcode-generator
+      const qr = qrcode(0, state.eccLevel);
+      qr.addData(payload);
+      qr.make();
+      const moduleCount = qr.getModuleCount();
+
+      const fg1 = document.getElementById('fg-color').value;
+      const fg2 = document.getElementById('fg-color-2').value;
+      const useGradient = document.getElementById('gradient-toggle').checked;
+      const isTransparent = document.getElementById('transparent-bg').checked;
+      const bgColor = document.getElementById('bg-color').value;
+      const frameStyle = state.frameStyle;
+      const frameText = document.getElementById('frame-text').value.trim() || 'SCAN ME';
+
+      // Calculate layout dimensions including optional frame
+      const hasFrame = frameStyle !== 'none';
+      const frameFooterHeight = hasFrame ? Math.round(targetSize * 0.14) : 0;
+      const outerPad = Math.round(targetSize * (frameStyle === 'card' ? 0.06 : 0.04));
+
+      canvas.width = targetSize;
+      canvas.height = targetSize + frameFooterHeight;
+
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Background Fill
+      if (!isTransparent) {
+        ctx.fillStyle = bgColor;
+        if (frameStyle === 'card') {
+          drawRoundedRectPath(ctx, 0, 0, canvas.width, canvas.height, targetSize * 0.06);
+          ctx.fill();
+          ctx.strokeStyle = fg1 + '33';
+          ctx.lineWidth = Math.max(2, targetSize * 0.006);
+          ctx.stroke();
+        } else {
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+
+      // Create Foreground Fill (Solid or Diagonal Gradient)
+      let fillStyle = fg1;
+      if (useGradient) {
+        const grad = ctx.createLinearGradient(outerPad, outerPad, targetSize - outerPad, targetSize - outerPad);
+        grad.addColorStop(0, fg1);
+        grad.addColorStop(1, fg2);
+        fillStyle = grad;
+      }
+
+      const qrAreaSize = targetSize - outerPad * 2;
+      const cellSize = qrAreaSize / moduleCount;
+
+      ctx.fillStyle = fillStyle;
+
+      // Render Data Modules (skipping the 3 finder eyes)
+      for (let r = 0; r < moduleCount; r++) {
+        for (let c = 0; c < moduleCount; c++) {
+          if (!qr.isDark(r, c)) continue;
+          if (isFinderZone(r, c, moduleCount)) continue;
+
+          const x = outerPad + c * cellSize;
+          const y = outerPad + r * cellSize;
+
+          if (state.dotShape === 'dots') {
+            ctx.beginPath();
+            ctx.arc(x + cellSize / 2, y + cellSize / 2, cellSize * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (state.dotShape === 'rounded') {
+            const inset = cellSize * 0.07;
+            drawRoundedRectPath(ctx, x + inset, y + inset, cellSize - inset * 2, cellSize - inset * 2, cellSize * 0.32);
+            ctx.fill();
+          } else if (state.dotShape === 'diamond') {
+            const cx = x + cellSize / 2;
+            const cy = y + cellSize / 2;
+            const rad = cellSize * 0.48;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - rad);
+            ctx.lineTo(cx + rad, cy);
+            ctx.lineTo(cx, cy + rad);
+            ctx.lineTo(cx - rad, cy);
+            ctx.closePath();
+            ctx.fill();
+          } else if (state.dotShape === 'classy') {
+            // Rounded top-left and bottom-right corners
+            const rClassy = cellSize * 0.45;
+            ctx.beginPath();
+            ctx.moveTo(x + rClassy, y);
+            ctx.lineTo(x + cellSize, y);
+            ctx.lineTo(x + cellSize, y + cellSize - rClassy);
+            ctx.arcTo(x + cellSize, y + cellSize, x + cellSize - rClassy, y + cellSize, rClassy);
+            ctx.lineTo(x, y + cellSize);
+            ctx.lineTo(x, y + rClassy);
+            ctx.arcTo(x, y, x + rClassy, y, rClassy);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            // Standard crisp square
+            ctx.fillRect(x, y, cellSize + 0.3, cellSize + 0.3);
+          }
+        }
+      }
+
+      // Render the 3 Corner Finder Eyes
+      const effectiveBg = isTransparent ? '#FFFFFF' : bgColor;
+      drawFinderEye(ctx, outerPad, outerPad, cellSize, state.eyeStyle, fillStyle, effectiveBg, isTransparent);
+      drawFinderEye(ctx, outerPad + (moduleCount - 7) * cellSize, outerPad, cellSize, state.eyeStyle, fillStyle, effectiveBg, isTransparent);
+      drawFinderEye(ctx, outerPad, outerPad + (moduleCount - 7) * cellSize, cellSize, state.eyeStyle, fillStyle, effectiveBg, isTransparent);
+
+      // Render Center Logo Overlay
+      drawCenterLogoOverlay(ctx, outerPad, outerPad, qrAreaSize, effectiveBg);
+
+      // Render Clean Frame Footer if enabled
+      if (hasFrame) {
+        const pillW = qrAreaSize * 0.78;
+        const pillH = frameFooterHeight * 0.68;
+        const pillX = (canvas.width - pillW) / 2;
+        const pillY = targetSize - outerPad * 0.25 + (frameFooterHeight - pillH) / 2 - outerPad * 0.2;
+
+        ctx.fillStyle = fillStyle;
+        drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 ${Math.round(pillH * 0.44)}px Pretendard, -apple-system, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(frameText, canvas.width / 2, pillY + pillH / 2 + 1);
+      }
+    }
+
+    function updateQR() {
+      const previewCanvas = document.getElementById('qr-canvas');
+      renderQRToCanvas(previewCanvas, 680);
+    }
+
+    /**
+     * 6. EXPORT & CLIPBOARD ACTIONS
+     */
+    function downloadQR(format = 'png') {
+      const offscreen = document.createElement('canvas');
+      renderQRToCanvas(offscreen, state.exportResolution);
+
+      const link = document.createElement('a');
+      const slug = document.getElementById('dyn-slug').value.trim() || 'code';
+      link.download = `QU-R_${slug}_${state.exportResolution}px.png`;
+      link.href = offscreen.toDataURL('image/png');
+      link.click();
+      showToast(`${state.exportResolution}px 고해상도 PNG가 다운로드되었습니다.`);
+    }
+
+    async function copyQRToClipboard() {
+      try {
+        const offscreen = document.createElement('canvas');
+        renderQRToCanvas(offscreen, 1024);
+        offscreen.toBlob(async (blob) => {
+          if (!blob) return;
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]);
+          showToast('QR 코드 이미지가 클립보드에 복사되었습니다!');
+        }, 'image/png');
+      } catch (err) {
+        showToast('브라우저 권한으로 인해 다운로드 버튼을 이용해주세요.', 'info');
+      }
+    }
+
+    function copyEncodedText() {
+      const text = getPayloadString();
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('인코딩된 링크/텍스트가 복사되었습니다.');
+      });
+    }
+
+    /**
+     * 7. DYNAMIC QR MANAGEMENT SYSTEM
+     */
+    function saveCurrentDynamicQR() {
+      if (state.contentType !== 'url' || !state.isDynamic) {
+        showToast('동적 QR 모드를 켠 상태에서 저장할 수 있습니다.', 'info');
+        return;
+      }
+      const title = document.getElementById('dyn-title').value.trim() || '새 동적 QR';
+      const slug = document.getElementById('dyn-slug').value.trim() || 'link-' + Math.floor(Math.random() * 1000);
+      const destination = document.getElementById('field-url').value.trim() || 'https://qu-r.link';
+
+      const existingIdx = state.dynamicItems.findIndex(item => item.slug === slug);
+      if (existingIdx >= 0) {
+        state.dynamicItems[existingIdx].title = title;
+        state.dynamicItems[existingIdx].destination = destination;
+        showToast(`'qu-r.link/${slug}' 동적 QR이 업데이트되었습니다.`);
+      } else {
+        state.dynamicItems.unshift({
+          id: 'dyn-' + Date.now(),
+          title,
+          slug,
+          destination,
+          active: true,
+          scans: 1,
+          createdAt: new Date().toISOString().slice(0, 10)
+        });
+        showToast(`'qu-r.link/${slug}' 동적 QR이 관리함에 저장되었습니다!`);
+      }
+      persistDynamicItems();
+    }
+
+    function renderDynamicManager() {
+      const listEl = document.getElementById('dynamic-qr-list');
+      if (state.dynamicItems.length === 0) {
+        listEl.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-zinc-200 p-12 text-center space-y-3">
+            <p class="text-sm font-semibold text-zinc-600">아직 저장된 동적 QR 코드가 없습니다.</p>
+            <button onclick="switchMainView('create')" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">첫 동적 QR 생성하기</button>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.dynamicItems.map(item => `
+        <div class="bg-white rounded-2xl border ${item.active ? 'border-zinc-200/90' : 'border-zinc-200 opacity-75'} p-5 shadow-sm flex flex-col justify-between gap-4 transition-all hover:border-brand-300">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full ${item.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-zinc-100 text-zinc-500'}">
+                  ${item.active ? '● 활성' : '❚❚ 일시정지'}
+                </span>
+                <span class="text-[11px] text-zinc-400">${item.createdAt}</span>
+              </div>
+              <h3 class="text-base font-bold text-zinc-900 truncate">${item.title}</h3>
+              <p class="text-xs font-mono font-semibold text-brand-600">https://qu-r.link/${item.slug}</p>
+            </div>
+
+            <div class="text-right shrink-0 bg-brand-50/70 px-3 py-1.5 rounded-xl border border-brand-100">
+              <span class="block text-[10px] font-semibold text-brand-600">누적 스캔</span>
+              <span class="text-base font-extrabold text-brand-800">${item.scans.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200/70 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="block text-[10px] text-zinc-400 font-semibold">현재 연결된 목적지 URL</span>
+              <p class="text-xs text-zinc-700 truncate">${item.destination}</p>
+            </div>
+            <button onclick="openEditModal('${item.id}')"
+              class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 hover:border-brand-400 text-xs font-bold text-brand-700 shadow-2xs transition-all">
+              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              <span>URL 변경</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-zinc-100 text-xs">
+            <button onclick="loadDynamicIntoEditor('${item.id}')" class="font-semibold text-zinc-600 hover:text-brand-700 flex items-center gap-1">
+              <i data-lucide="palette" class="w-3.5 h-3.5"></i> 디자인 편집기로 불러오기
+            </button>
+            <div class="flex items-center gap-3">
+              <button onclick="toggleDynamicStatus('${item.id}')" class="font-semibold text-zinc-500 hover:text-zinc-800">
+                ${item.active ? '일시정지' : '다시 활성화'}
+              </button>
+              <button onclick="deleteDynamicItem('${item.id}')" class="font-semibold text-rose-500 hover:text-rose-700">
+                삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function openEditModal(id) {
+      const item = state.dynamicItems.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('modal-item-id').value = item.id;
+      document.getElementById('modal-short-url').textContent = `qu-r.link/${item.slug}`;
+      document.getElementById('modal-edit-title').value = item.title;
+      document.getElementById('modal-edit-dest').value = item.destination;
+      document.getElementById('edit-modal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('edit-modal').classList.add('hidden');
+    }
+
+    function confirmEditDynamicQR() {
+      const id = document.getElementById('modal-item-id').value;
+      const item = state.dynamicItems.find(i => i.id === id);
+      if (item) {
+        item.title = document.getElementById('modal-edit-title').value.trim() || item.title;
+        item.destination = document.getElementById('modal-edit-dest').value.trim() || item.destination;
+        persistDynamicItems();
+        renderDynamicManager();
+        showToast('목적지 URL이 즉시 변경되었습니다. 기존 QR 코드는 그대로 작동합니다!');
+      }
+      closeEditModal();
+    }
+
+    function toggleDynamicStatus(id) {
+      const item = state.dynamicItems.find(i => i.id === id);
+      if (item) {
+        item.active = !item.active;
+        persistDynamicItems();
+        renderDynamicManager();
+        showToast(item.active ? '동적 QR 링크가 활성화되었습니다.' : '동적 QR 링크가 일시정지되었습니다.');
+      }
+    }
+
+    function deleteDynamicItem(id) {
+      state.dynamicItems = state.dynamicItems.filter(i => i.id !== id);
+      persistDynamicItems();
+      renderDynamicManager();
+      showToast('동적 QR 항목이 삭제되었습니다.');
+    }
+
+    function loadDynamicIntoEditor(id) {
+      const item = state.dynamicItems.find(i => i.id === id);
+      if (!item) return;
+      switchMainView('create');
+      setContentType('url');
+      document.getElementById('dynamic-toggle').checked = true;
+      document.getElementById('dyn-title').value = item.title;
+      document.getElementById('dyn-slug').value = item.slug;
+      document.getElementById('field-url').value = item.destination;
+      handleDynamicToggle();
+      showToast(`'${item.title}' QR을 편집기로 불러왔습니다.`);
+    }
+
+    /**
+     * 8. INITIALIZATION
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      initBranding();
+      lucide.createIcons();
+      persistDynamicItems();
+
+      if (qurLogoImage.complete) {
+        updateQR();
+      } else {
+        qurLogoImage.onload = updateQR;
+      }
+    });
+  </script>
+</body>
+</html>
